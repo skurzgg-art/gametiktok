@@ -1,0 +1,298 @@
+<canvas id="c"></canvas>
+<div id="leaderboard"></div>
+
+<style>
+ body {
+  margin: 0;
+  overflow: hidden;
+  background: url('https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=1920&q=80') no-repeat center center fixed;
+  background-size: cover;
+  font-family: Arial, sans-serif;
+}
+
+@keyframes starsMove {
+  from { transform: translate(0, 0); }
+  to { transform: translate(-500px, -500px); }
+}
+
+#leaderboard {
+  position: absolute;
+  top: 20px;              /* distance du haut */
+  left: 50%;              /* centre horizontal */
+  transform: translateX(-50%); /* centrage parfait */
+  width: 260px;
+  background: linear-gradient(180deg, rgba(80,0,0,0.8), rgba(20,0,0,0.9));
+  border: 2px solid #00ffff;
+  border-radius: 10px;
+  padding: 10px;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+
+#leaderboard h2 {
+  text-align: center;
+  margin: 0 0 10px;
+  color: #00ffff;
+  font-size: 18px;
+}
+
+.player-entry {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.rank {
+  width: 20px;
+}
+
+.player-name {
+  flex: 1;
+}
+
+.score {
+  width: 40px;
+  text-align: right;
+}
+
+.bar {
+  height: 8px;
+  border-radius: 5px;
+  margin-top: 2px;
+  background: rgba(255,255,255,0.1);
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+}
+</style>
+
+<script>
+const c = document.getElementById("c");
+const ctx = c.getContext("2d");
+c.width = window.innerWidth;
+c.height = window.innerHeight;
+
+const cx = c.width / 2;
+const cy = c.height / 2;
+const radius = 180;
+
+let players = {};
+let saws = [];
+let gameOver = false;
+let winner = null;
+let restartTimer = 0;
+
+const leaderboardDiv = document.getElementById("leaderboard");
+
+// =====================
+// PLAYER FUNCTIONS
+// =====================
+function createPlayer(name){
+    players[name] = {
+        name,
+        x: cx + (Math.random()-0.5)*radius,
+        y: cy + (Math.random()-0.5)*radius,
+        dx: (Math.random()-0.5)*2,
+        dy: (Math.random()-0.5)*2,
+        r: 16,
+        points: 50
+    };
+    return players[name];
+}
+
+function getPlayer(name){
+    if(!players[name]) createPlayer(name);
+    return players[name];
+}
+
+function updatePlayer(p){
+    if(p.points > 1000) p.points = 1000;
+    if(p.points <= 0){ delete players[p.name]; return; }
+    if(!gameOver && p.points >= 1000){ gameOver = true; winner = p.name; }
+}
+
+// =====================
+// ACTIONS
+// =====================
+function tap(name){ let p = getPlayer(name); p.points += 1; updatePlayer(p); }
+function rose(name){ let p = getPlayer(name); p.points += 20; updatePlayer(p); }
+function createSaw(owner){ saws.push({owner, angle:0, radius:40, size:10, life:600}); }
+
+// =====================
+// KEYBOARD CONTROLS (y compris touches 4 et 5)
+// =====================
+document.addEventListener("keydown", (event) => {
+    if(event.key === "1") tap("player1");
+    if(event.key === "2") rose("player1");
+    if(event.key === "3") createSaw("player1");
+
+    if(event.key === "4"){ // Win direct
+        let p = getPlayer("player1");
+        p.points = 1000;
+        updatePlayer(p);
+    }
+
+    if(event.key === "5"){ // Ramener tous à 10 points
+        for(let name in players){
+            players[name].points = 10;
+            updatePlayer(players[name]);
+        }
+    }
+});
+
+// =====================
+// TIKTOK / TIKFINITY MESSAGES
+// =====================
+window.addEventListener("message", (event) => {
+    let data = event.data;
+    if(!data) return;
+    let name = data.user || "viewer";
+    let gift = (data.giftName || data.gift || "").toLowerCase();
+    if(gift.includes("rose")) rose(name);
+    if(data.type === "tap") tap(name);
+    if(gift.includes("saw")) createSaw(name);
+});
+
+// =====================
+// LEADERBOARD
+// =====================
+function updateLeaderboard(){
+    const sorted = Object.values(players).sort((a,b)=>b.points - a.points);
+    leaderboardDiv.innerHTML = "<h2>🏆 TOP PLAYERS</h2>";
+
+    sorted.forEach((p, index)=>{
+        const entry = document.createElement("div");
+        entry.className = "player-entry";
+
+        let color;
+        if(index === 0) color = "linear-gradient(90deg, gold, orange)";
+        else if(index === 1) color = "linear-gradient(90deg, #ccc, #888)";
+        else if(index === 2) color = "linear-gradient(90deg, #ff7f50, #ff4500)";
+        else color = "linear-gradient(90deg, #00cfff, #0066ff)";
+
+        entry.innerHTML = `
+            <div class="rank">${index+1}.</div>
+            <div class="player-name">${p.name}</div>
+            <div class="score">${p.points}</div>
+        `;
+
+        const bar = document.createElement("div");
+        bar.className = "bar";
+
+        const fill = document.createElement("div");
+        fill.className = "fill";
+        fill.style.width = (p.points/1000*100)+"%";
+        fill.style.background = color;
+
+        bar.appendChild(fill);
+
+        const wrapper = document.createElement("div");
+        wrapper.appendChild(entry);
+        wrapper.appendChild(bar);
+
+        leaderboardDiv.appendChild(wrapper);
+    });
+}
+
+// =====================
+// MAIN LOOP
+// =====================
+function loop(){
+    if(gameOver){
+        ctx.fillStyle = "rgba(0,0,0,0.8)";
+        ctx.fillRect(0,0,c.width,c.height);
+        ctx.fillStyle = "white";
+        ctx.textAlign = "center";
+        ctx.font = "bold 50px Arial";
+        ctx.fillText("🏆 WINNER !", cx, cy - 40);
+        ctx.fillText(winner, cx, cy + 20);
+        restartTimer++;
+        if(restartTimer>180) resetGame();
+        requestAnimationFrame(loop);
+        return;
+    }
+
+    // Fond spatial avec blocs
+    ctx.fillStyle = "#000022";
+    ctx.fillRect(0,0,c.width,c.height);
+    for(let i=0;i<100;i++){
+        ctx.fillStyle = "white";
+        let bx = Math.random()*c.width;
+        let by = Math.random()*c.height;
+        let size = Math.random()*3+1;
+        ctx.fillRect(bx, by, size, size);
+    }
+
+    // 🔵 ARENA
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius,0,Math.PI*2);
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Joueurs
+    for(let name in players){
+        let p = players[name];
+        p.x += p.dx; p.y += p.dy;
+        let dx = p.x-cx, dy=p.y-cy, dist=Math.sqrt(dx*dx+dy*dy);
+        if(dist>radius){ p.dx*=-1; p.dy*=-1; }
+
+        let fire = ctx.createRadialGradient(p.x,p.y,2,p.x,p.y,p.r*2);
+        fire.addColorStop(0,"#fff");
+        fire.addColorStop(0.2,"#ffcc00");
+        fire.addColorStop(0.5,"#ff6a00");
+        fire.addColorStop(1,"transparent");
+
+        ctx.beginPath();
+        ctx.fillStyle = fire;
+        ctx.arc(p.x,p.y,p.r,0,Math.PI*2);
+        ctx.fill();
+
+        // Nom au-dessus
+        ctx.fillStyle="white";
+        ctx.textAlign="center";
+        ctx.font="12px Arial"; // réduit
+        ctx.fillText(p.name, p.x, p.y - p.r - 4);
+
+        // Score dans la boule
+        ctx.fillStyle="black";
+        ctx.font="12px Arial";
+        ctx.fillText(p.points, p.x, p.y+4);
+
+        updatePlayer(p);
+    }
+
+    // Saws
+    for(let i=saws.length-1;i>=0;i--){
+        let s=saws[i]; s.life--;
+        if(s.life<=0){ saws.splice(i,1); continue; }
+        let owner = players[s.owner]; if(!owner) continue;
+        s.angle+=0.08;
+        let sx = owner.x + Math.cos(s.angle)*s.radius;
+        let sy = owner.y + Math.sin(s.angle)*s.radius;
+
+        ctx.beginPath();
+        ctx.fillStyle = "red";
+        ctx.arc(sx,sy,s.size,0,Math.PI*2);
+        ctx.fill();
+
+        for(let name in players){
+            if(name===s.owner) continue;
+            let p=players[name];
+            let dx=p.x-sx, dy=p.y-sy;
+            let dist=Math.sqrt(dx*dx+dy*dy);
+            if(dist<p.r+s.size){ p.points-=10; if(p.points<0)p.points=0; updatePlayer(p); }
+        }
+    }
+
+    updateLeaderboard();
+    requestAnimationFrame(loop);
+}
+
+loop();
+
+function resetGame(){ players={}; saws=[]; gameOver=false; winner=null; restartTimer=0; }
+</script>
